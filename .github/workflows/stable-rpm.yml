@@ -35,7 +35,8 @@ jobs:
             sort -V > /tmp/tags
           tag=$(tail -1 /tmp/tags)
           test -n "$tag"
-          package_release=$(sed -n 's/^Release:[[:space:]]*\\([0-9][0-9]*\\).*/\\1/p' hyprfm.spec)
+          package_release=$(awk '$1 == "Release:" {split($2, a, "%"); print a[1]; exit}' hyprfm.spec)
+          [[ "$package_release" =~ ^[0-9]+$ ]]
           qt_version=$(rpm -q --qf '%{VERSION}' qt6-qtdeclarative)
           IFS=. read -r qt_major qt_minor qt_patch <<< "$qt_version"
           [[ "$qt_major" =~ ^[0-9]+$ && "$qt_minor" =~ ^[0-9]+$ && "$qt_patch" =~ ^[0-9]+$ ]]
