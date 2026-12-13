@@ -1,5 +1,8 @@
 name: Stable HyprFM RPM (Fedora 45)
 on:
+  push:
+    branches: [main]
+  pull_request:
   workflow_dispatch:
   schedule:
     - cron: '23 5 * * *'
@@ -34,9 +37,20 @@ jobs:
             sort -V > /tmp/tags
           tag=$(tail -1 /tmp/tags)
           test -n "$tag"
-          package_release=$(sed -n 's/^Release:[[:space:]]*\([0-9][0-9]*\).*/\1/p' hyprfm.spec)
-          release_tag="rpm-${tag}-${package_release}.fc45"
-          if gh release view "$release_tag" >/dev/null 2>&1; then
+          package_release=$(awk '$1 == "Release:" {split($2, a, "%"); print a[1]; exit}' hyprfm.spec)
+          [[ "$package_release" =~ ^[0-9]+$ ]]
+          qt_version=$(rpm -q --qf '%{VERSION}' qt6-qtdeclarative)
+          IFS=. read -r qt_major qt_minor qt_patch <<< "$qt_version"
+          [[ "$qt_major" =~ ^[0-9]+$ && "$qt_minor" =~ ^[0-9]+$ && "$qt_patch" =~ ^[0-9]+$ ]]
+          printf -v qt_release '%03d%03d%03d' "$qt_major" "$qt_minor" "$qt_patch"
+          rpm_release="${package_release}.${qt_release}"
+          release_tag="rpm-${tag}-${rpm_release}.fc45"
+          echo "rpm_release=$rpm_release" >> "$GITHUB_OUTPUT"
+          echo "qt_version=$qt_version" >> "$GITHUB_OUTPUT"
+          echo "qt_major=$qt_major" >> "$GITHUB_OUTPUT"
+          echo "qt_minor=$qt_minor" >> "$GITHUB_OUTPUT"
+          echo "qt_patch=$qt_patch" >> "$GITHUB_OUTPUT"
+          if [[ "${{ github.event_name }}" != "pull_request" ]] && gh release view "$release_tag" >/dev/null 2>&1; then
             echo "already_published=true" >> "$GITHUB_OUTPUT"
             echo "Tag $tag already published"
           else
@@ -63,9 +77,11 @@ jobs:
           set -euo pipefail
           mkdir -p /tmp/rpmbuild/{BUILD,BUILDROOT,RPMS,SOURCES,SPECS,SRPMS}
           bash prepare-sources.sh "${{ steps.tag.outputs.tag }}" /tmp/rpmbuild/SOURCES
-          sed "s/^Version: .*/Version:        ${{ steps.tag.outputs.version }}/" hyprfm.spec \
-            > /tmp/rpmbuild/SPECS/hyprfm.spec
+          sed -e "s/^Version: .*/Version:        ${{ steps.tag.outputs.version }}/" \
+              -e "s/^Release: .*/Release:        ${{ steps.tag.outputs.rpm_release }}%{?dist}/" \
+              hyprfm.spec > /tmp/rpmbuild/SPECS/hyprfm.spec
           grep -F "Version:        ${{ steps.tag.outputs.version }}" /tmp/rpmbuild/SPECS/hyprfm.spec
+          grep -F "Release:        ${{ steps.tag.outputs.rpm_release }}%{?dist}" /tmp/rpmbuild/SPECS/hyprfm.spec
       - name: Build RPM including embedded terminal
         if: steps.tag.outputs.already_published == 'false'
         shell: bash
@@ -85,10 +101,24 @@ jobs:
           rpm -qpl "$rpmfile" | grep -Fx /usr/bin/hyprfm
           rpm -qpl "$rpmfile" | grep -Fx /usr/bin/xdg-desktop-portal-hyprfm
           rpm -qpl "$rpmfile" | grep -F /usr/share/hyprfm/
-          rpm -qp --requires "$rpmfile"
+          requirements=$(rpm -qp --requires "$rpmfile")
+          printf '%s\n' "$requirements"
+          # Both Qt libraries must bind to the Qt version used by this Fedora build.
+          qt_version="${{ steps.tag.outputs.qt_version }}"
+          qt_major="${{ steps.tag.outputs.qt_major }}"
+          qt_minor="${{ steps.tag.outputs.qt_minor }}"
+          expected_api="Qt_${qt_major}.${qt_minor}_PRIVATE_API"
+          printf '%s\n' "$requirements" | grep -F "libQt6Qml.so.6(${expected_api})(64bit)"
+          printf '%s\n' "$requirements" | grep -F "libQt6Quick.so.6(${expected_api})(64bit)"
+          # Check no private API from older Qt minor versions slipped through.
+          stale_api=$(printf '%s\n' "$requirements" | grep -E 'libQt6(Qml|Quick)\.so\.6\(Qt_[0-9]+\.[0-9]+_PRIVATE_API\)' | grep -Fv "(${expected_api})" || true)
+          if [[ -n "$stale_api" ]]; then
+            echo "Stale Qt private API dependency: $stale_api" >&2
+            exit 1
+          fi
           sha256sum "$rpmfile" > "$rpmfile.sha256"
       - name: Publish private tagged release
-        if: steps.tag.outputs.already_published == 'false'
+        if: steps.tag.outputs.already_published == 'false' && github.event_name != 'pull_request'
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}

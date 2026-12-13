@@ -98,6 +98,8 @@ sudo dnf upgrade
 ## What the packaging does
 
 - Tracks upstream **stable `vX.Y.Z` release tags** instead of individual development commits.
+- Rebuilds the same upstream release when Fedora's Qt version changes, encoding Qt's major/minor/patch version into the RPM release number; the package manager can then upgrade the old build.
+- Validates both Qt QML/Quick private API dependencies against the build container's Qt version before publication.
 - Builds **Fedora 45 x86_64** RPMs in GitHub Actions, with the embedded **Ghostty terminal** and file-picker portal included.
 - Uses **Zig 0.17.1** and sets Ghostty's CPU target to `baseline`, to avoid the illegal-instruction crash observed with the initial RPM on an older Ryzen CPU.
 - Publishes successful RPM builds as **public GitHub releases**, after package-content checks.
@@ -105,10 +107,10 @@ sudo dnf upgrade
 
 ## How releases are produced
 
-1. GitHub Actions checks for the latest stable upstream HyprFM release tag daily.
-2. If that tag and RPM packaging revision have not been published, it prepares the tagged sources and submodules.
-3. A Fedora 45 container compiles the RPM with the Ghostty terminal enabled.
-4. Once the build and package checks pass, the RPM and its SHA-256 checksum are published as a public release, for example `rpm-v0.7.0-2.fc45`.
+1. GitHub Actions checks the latest stable upstream HyprFM release tag and Fedora 45's current Qt version daily.
+2. If that tag, packaging revision, and Qt version have not been published together, it prepares the tagged sources and submodules.
+3. A Fedora 45 container compiles the RPM with the Ghostty terminal enabled; the exact Qt private API requirements are checked.
+4. Once the build and package checks pass, the RPM and its SHA-256 checksum are published as a public release, for example `rpm-v0.7.1-2.006012001.fc45` (Qt 6.12.1).
 5. Computers using the optional local mirror fetch the latest published RPM and make it visible to DNF.
 
 ## Files
