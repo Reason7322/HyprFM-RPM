@@ -9,7 +9,7 @@ on:
 permissions:
   contents: write
 concurrency:
-  group: hyprfm-stable-rpm
+  group: hyprfm-stable-rpm-${{ github.event_name == 'pull_request' && 'validation' || 'release' }}
   cancel-in-progress: false
 jobs:
   build:
