@@ -14,7 +14,7 @@ for bin in curl jq rpm createrepo_c sha256sum; do
 done
 
 curl -fsSL --retry 3 -H 'Accept: application/vnd.github+json' "$api" -o "$tmp/release.json"
-tag="$(jq -er '.tag_name | select(test("^rpm-v[0-9]+[.][0-9]+[.][0-9]+-[0-9]+[.]fc45$"))' "$tmp/release.json")" || {
+tag="$(jq -er '.tag_name | select(test("^rpm-v[0-9]+[.][0-9]+[.][0-9]+-[0-9]+([.][0-9]+)?[.]fc45$"))' "$tmp/release.json")" || {
   echo "Latest public release is not a Fedora 45 stable RPM release" >&2
   exit 2
 }
