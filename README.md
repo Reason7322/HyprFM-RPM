@@ -4,7 +4,7 @@ Unofficial, personal-use Fedora RPM packaging for **[HyprFM](https://github.com/
 
 **Original project:** [soyeb-jim285/hyprfm](https://github.com/soyeb-jim285/hyprfm). HyprFM's source code, official releases, documentation, and application bug reports are maintained upstream. **This RPM repository is not affiliated with or maintained by the HyprFM developer.**
 
-> ### This package have been 100% vibe coded by OpenAI Codex. Use it at your own discretion.
+> ### This package have been 100% vibe coded by GPT 5.6 Sol. Use it at your own discretion.
 
 ## Install on Fedora 45
 
